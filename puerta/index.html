@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#105b70">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Reino</title>
+<link rel="icon" type="image/png" href="icono.png">
+<link rel="apple-touch-icon" href="icono.png">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:grid;place-items:center;padding:24px;background:#105b70;color:#fff;font:18px/1.45 system-ui,sans-serif;text-align:center}
+main{width:min(100%,420px)}
+img{width:132px;height:132px;border-radius:30px}
+h1{margin:20px 0 6px;font-size:24px;line-height:1.25}
+p{margin:0 0 18px}
+input,button{width:100%;min-height:52px;border:0;border-radius:14px;font:inherit}
+input{padding:0 16px;margin-bottom:12px;color:#123}
+button{background:#ffcf39;color:#4a2b00;font-weight:700}
+input:focus-visible,button:focus-visible{outline:4px solid #fff;outline-offset:3px}
+.abriendo img{animation:late 1.2s ease-in-out infinite alternate}
+.abriendo .adulto{visibility:hidden}
+[hidden]{display:none}
+@keyframes late{to{transform:scale(1.08)}}
+@media (prefers-reduced-motion:reduce){.abriendo img{animation:none}}
+</style>
+</head>
+<body class="abriendo">
+<main>
+<img src="icono.png" alt="">
+<div class="adulto">
+<h1 id="titulo" role="status">Abriendo…</h1>
+<p id="texto"></p>
+<form id="pegar"><input id="enlace" aria-label="Enlace completo" placeholder="Pega aquí el enlace" autocomplete="off" autocapitalize="off" spellcheck="false"><button>Abrir</button></form>
+<button id="otra" type="button" hidden>Volver a intentarlo</button>
+</div>
+</main>
+<noscript>Activa JavaScript para abrir esta página.</noscript>
+<script src="llave.js"></script>
+<script>
+'use strict';
+const ver=id=>document.getElementById(id);
+function avisar(titulo,texto,pegar){
+ document.body.className='';
+ ver('titulo').textContent=titulo;ver('texto').textContent=texto;
+ ver('pegar').hidden=!pegar;ver('otra').hidden=pegar;
+}
+// Devuelve la primera llave que abre de verdad el índice, o null.
+async function probar(llaves){
+ const r=await fetch('c/indice',{cache:'no-cache'});
+ if(!r.ok)throw Error('red');
+ const datos=await r.arrayBuffer();
+ for(const bytes of llaves)try{await descifrar(await cerrojo(bytes),'indice',datos);return bytes}catch{}
+ return null;
+}
+async function abrir(pegado){
+ document.body.className='abriendo';
+ if(!('serviceWorker'in navigator)||!self.indexedDB||!self.crypto?.subtle)
+  return avisar('Este navegador no puede abrirlo','Usa Safari en iPhone o iPad, o Chrome en Android, sin navegación privada.',false);
+ let llaves;
+ try{llaves=[leerLlave(pegado),leerLlave(location.hash),await llaveGuardada()].filter(Boolean)}
+ catch{return avisar('Este navegador no puede guardar la llave','Prueba sin navegación privada.',false)}
+ if(!llaves.length)return avisar('Esta puerta necesita su llave',pegado?'Ese enlace no está entero. Cópialo otra vez, hasta la última letra.':'Abre el enlace completo o pégalo aquí.',true);
+ let buena;
+ try{buena=await probar(llaves)}catch{return avisar('No hay conexión','Comprueba la wifi y vuelve a intentarlo.',false)}
+ if(!buena)return avisar('Esa llave no abre esta puerta','El enlace puede estar cortado o haber cambiado. Pega aquí el último que tengas.',true);
+ try{
+  await guardarLlave(buena);
+  await navigator.serviceWorker.register('guardia.js');
+  if(!navigator.serviceWorker.controller)await new Promise((bien,mal)=>{
+   navigator.serviceWorker.addEventListener('controllerchange',bien,{once:true});setTimeout(mal,12000);
+  });
+  navigator.storage?.persist?.().catch(()=>{});
+  // Si ya se ha intentado varias veces seguidas, es que este navegador no lo permite: mejor decirlo que dar vueltas.
+  const vueltas=JSON.parse(sessionStorage.vueltas||'[]').filter(t=>Date.now()-t<30000);
+  if(vueltas.length>2)throw Error('vueltas');
+  sessionStorage.vueltas=JSON.stringify([...vueltas,Date.now()]);
+  location.reload();
+ }catch{avisar('Este navegador no deja abrirlo','Usa Safari en iPhone o iPad, o Chrome en Android, sin navegación privada.',false)}
+}
+ver('pegar').addEventListener('submit',e=>{e.preventDefault();abrir(ver('enlace').value||' ')});
+ver('otra').addEventListener('click',()=>abrir());
+addEventListener('hashchange',()=>abrir());
+abrir();
+</script>
+</body>
+</html>
