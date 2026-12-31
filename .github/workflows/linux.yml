@@ -1,0 +1,21 @@
+name: WebKit en Linux
+on:
+  push:
+    branches: [prueba-linux]
+permissions:
+  contents: read
+jobs:
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar
+        run: |
+          npm init -y > /dev/null; npm i --no-audit --no-fund --silent playwright
+          npx playwright install --with-deps webkit > instalar.txt 2>&1 || tail -20 instalar.txt
+          sudo apt-get install -y -qq pulseaudio gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly > /dev/null 2>&1 || true
+          pulseaudio --start --exit-idle-time=-1 || true
+          pactl load-module module-null-sink sink_name=mudo || true
+      - name: Probar
+        run: node playwright.cjs
