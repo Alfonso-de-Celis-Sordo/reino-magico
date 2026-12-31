@@ -24,9 +24,14 @@ function almacen(modo,hacer){
 const llaveGuardada=()=>almacen('readonly',o=>o.get('familia'));
 const guardarLlave=bytes=>almacen('readwrite',o=>o.put(bytes,'familia'));
 
-async function cerrojo(bytes){
- const base=await crypto.subtle.importKey('raw',bytes,'HKDF',false,['deriveKey']);
- return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(0),info:bytesDe('archivos')},base,{name:'AES-GCM',length:256},false,['decrypt']);
-}
-// Cada archivo de c/ son 12 bytes de vector inicial y el contenido cifrado. El nombre va firmado: no se pueden intercambiar.
+// De la llave salen un cerrojo distinto para cada uso y códigos que no permiten adivinarla.
+const semilla=bytes=>crypto.subtle.importKey('raw',bytes,'HKDF',false,['deriveKey','deriveBits']);
+const receta=uso=>({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(0),info:bytesDe(uso)});
+const cerrojo=async(bytes,uso='archivos')=>crypto.subtle.deriveKey(receta(uso),await semilla(bytes),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+const codigo=async(bytes,uso)=>Array.from(new Uint8Array(await crypto.subtle.deriveBits(receta(uso),await semilla(bytes),128)),b=>b.toString(16).padStart(2,'0')).join('');
+// Lo cifrado son 12 bytes de vector inicial y el contenido. El nombre va firmado: no se pueden intercambiar.
 const descifrar=(aes,nombre,datos)=>crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(datos,0,12),additionalData:bytesDe(nombre)},aes,new Uint8Array(datos,12));
+async function cifrar(aes,nombre,datos){
+ const iv=crypto.getRandomValues(new Uint8Array(12)),c=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:bytesDe(nombre)},aes,datos);
+ const todo=new Uint8Array(12+c.byteLength);todo.set(iv);todo.set(new Uint8Array(c),12);return todo;
+}
