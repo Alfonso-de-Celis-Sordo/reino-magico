@@ -1,7 +1,7 @@
 'use strict';
 // ¿Suena en Safari un audio cifrado que descifra el service worker?
 // Uso: node prueba.cjs mac | ipad | iphone
-const {spawn}=require('node:child_process'),{srv,saltan,enlace,base}=require('./sitio.cjs'),donde=process.argv[2]||'mac';
+const {spawn}=require('node:child_process'),{srv,saltan,enlace,base,nubeNueva}=require('./sitio.cjs'),donde=process.argv[2]||'mac';
 const espera=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  await new Promise(r=>srv.listen(8123,r));
@@ -19,7 +19,15 @@ const espera=ms=>new Promise(r=>setTimeout(r,ms));
   if(!await hasta("return document.title==='Mini'",'abrir con la llave'))return process.exitCode=1;
   console.log('  abre con la llave en',Date.now()-t,'ms · la dirección conserva la llave:',await js("return location.hash.startsWith('#llave=')"));
   saltan.length=0;
-  for(const b of['directo','entregado','cadena']){await toca('#'+b);console.log('  '+b+':',await hasta(`return res.${b}`,b,20000),await js(`return res.${b}Play||''`))}
+  nubeNueva();await js("nube().then(x=>res.nube=x,e=>res.nube='fallo '+e.name+': '+e.message)");console.log('  la nube:',await hasta('return res.nube','la nube',15000));
+  // Dos formas de tocar: la normal de WebDriver y un dedo simulado.
+  const dedo=async css=>{const e=await wd('POST',id+'/element',{using:'css selector',value:css});await wd('POST',id+'/actions',{actions:[{type:'pointer',id:'dedo',parameters:{pointerType:'touch'},actions:[{type:'pointerMove',duration:0,x:0,y:0,origin:e},{type:'pointerDown',button:0},{type:'pause',duration:90},{type:'pointerUp',button:0}]}]})};
+  await toca('#directo').catch(e=>console.log('  toque normal:',e.message));
+  let tocan=!!await hasta("return toques.some(t=>t.startsWith('click'))",'el toque normal',6000);
+  if(!tocan){await dedo('#directo').catch(e=>console.log('  dedo:',e.message));tocan=!!await hasta("return toques.some(t=>t.startsWith('click'))",'el dedo',6000)}
+  console.log('  toques que recibe la página:',JSON.stringify(await js('return toques')));
+  for(const[n,f]of[['control','/llano/uno.mp3'],['directo','uno.mp3?v=9'],['entregado','dos.mp3']]){await js(`mudo('${n}','${f}')`);console.log('  en silencio,',n+':',await hasta(`return res.${n}Mudo`,n+' en silencio',12000),await js(`return res.${n}MudoPlay||''`))}
+  if(tocan)for(const b of['directo','entregado','cadena']){await js(`delete res.${b}`);await toca('#'+b);console.log('  '+b+':',await hasta(`return res.${b}`,b,20000),await js(`return res.${b}Play||''`))}
   console.log('  peticiones que se saltan al guardia:',saltan.length?saltan:'ninguna');
   await wd('POST',id+'/url',{url:base});console.log('  vuelve a abrir sin el enlace:',!!await hasta("return document.title==='Mini'",'volver'));
  }finally{await wd('DELETE',id).catch(()=>{});drv.kill();srv.close();srv.closeAllConnections()}

@@ -23,6 +23,8 @@ function cifrar(llave,juego=leerJuego(),version=''){
 function web(llave,juego,version){
  const sitio=new Map(fs.readdirSync(PUERTA).map(f=>[f,fs.readFileSync(path.join(PUERTA,f))]));
  sitio.set('.nojekyll',Buffer.alloc(0));
+ // Git no debe tocar los finales de línea: estropearía los archivos cifrados.
+ sitio.set('.gitattributes',Buffer.from('* -text\n'));
  sitio.set('README.md',Buffer.from('Web privada de una familia. Los archivos están cifrados y no se pueden usar sin su llave.\n'));
  for(const[nombre,datos]of cifrar(llave,juego,version).piezas)sitio.set('c/'+nombre,datos);
  return sitio;
